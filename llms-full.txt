@@ -434,7 +434,7 @@ Inspecting and modernizing a long-lived Switch V1 SD card on **Horizon OS 22.1.0
    * Early CFW loaders and distribution packages (e.g., `ReiNX`, `KosmosToolbox`, `KosmosUpdater`) are unmaintained and non-functional on modern Horizon firmware.
 2. **Horizon 21.0.0+ / Atmosphère 1.10+ TLS ABI Break (`LNY2`):**
    * Homebrew binaries compiled against `libnx < 4.10` lack the `LNY2` ABI magic (`0x32594E4C`, revision $\ge 1$) in their `MOD0` section and crash immediately on launch due to Thread-Local Storage (TLS) layout changes.
-   * Legacy Tesla overlays (such as older 2020 overlay builds) fail on FW 19+ and must be replaced by actively maintained forks (e.g., `proferabg/EdiZon-Overlay` v1.0.15).
+   * Legacy Tesla Menu (`ovlmenu`) and older 2020 overlay builds fail on FW 19+ and are superseded by **Ultrahand Overlay** (`ppkantorski/Ultrahand-Overlay`) and actively maintained overlay forks (e.g., `proferabg/EdiZon-Overlay` v1.0.15).
 3. **System Memory Pool 2 Exhaustion & FW 19+ `ns:ro` Deprecations:**
    * Running co-resident background sysmodules alongside stock `sys-autopilot` v1.5.0 (`Title ID: 4200000000004150`) triggered boot panics (`Error 2001-0131 / 0x10801` on process `am`) on Atmosphère 1.11.1.
    * **Measured Cause:** Stock `sys-autopilot` v1.5.0 allocated a `4 MB` inner heap (`0x400000`) plus a `1 MB` static install buffer (`6.69 MB` total ELF / `6.33 MB` BSS), starving Horizon's tight System Memory Pool 2 at boot. Furthermore, calling deprecated `nsGetApplicationControlData` without updated `ns:ro` permissions triggered `std::abort` (`0100000000000034`) on FW 22.1.0.
@@ -484,6 +484,7 @@ When decentralized networks evolve, hardcoded bootstrap lists turn into self-inf
 
 ## 6. Sources & Credit
 * Switch Homebrew ABI (`LNY2` in `MOD0`) & `libnx` 4.10+ TLS specification: [switchbrew/libnx](https://github.com/switchbrew/libnx) & [Atmosphère-NX](https://github.com/Atmosphere-NX/Atmosphere)
+* Switch overlay host: [ppkantorski/Ultrahand-Overlay](https://github.com/ppkantorski/Ultrahand-Overlay)
 * Switch `sys-autopilot` slim memory & FW 22.1.0 patches: [TooTallNate/sys-autopilot PR #30](https://github.com/TooTallNate/sys-autopilot/pull/30)
 * Nostr P2P audio client relay hardening: [lnbits/napstr PR #2](https://github.com/lnbits/napstr/pull/2)
 * Boltz Submarine Swaps & Service Updates: [@Boltzhq August 3, 2026 Announcement](https://x.com/Boltzhq/status/2084311537502630319) regarding indefinite pause of swap infrastructure.
@@ -762,7 +763,7 @@ To allow public Java players to connect from the internet without port forwardin
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `_minecraft` | `_tcp` | `play` | `0` | `5` | `<assigned-port>` | `bore.pub` |
 
-Java Edition players simply type `play.example.com` into their client. The Minecraft client automatically queries DNS for `_minecraft._tcp.play.example.com`, resolves the assigned tunnel port, and establishes the TCP handshake seamlessly.
+Java Edition players simply type `play.example.com` into their client. The Minecraft client automatically queries DNS for `_minecraft._tcp.play.example.com`, resolves the assigned tunnel port, and establishes the TCP handshake.
 
 ### 4. Automated Visitor Sandboxing (Adventure Gatekeeper)
 To permit open public visits while protecting the world from griefing without heavy permission plugins:

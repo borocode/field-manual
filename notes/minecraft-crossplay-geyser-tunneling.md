@@ -74,7 +74,7 @@ To allow public Java players to connect from the internet without port forwardin
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | `_minecraft` | `_tcp` | `play` | `0` | `5` | `<assigned-port>` | `bore.pub` |
 
-Java Edition players simply type `play.example.com` into their client. The Minecraft client automatically queries DNS for `_minecraft._tcp.play.example.com`, resolves the assigned tunnel port, and establishes the TCP handshake seamlessly.
+Java Edition players simply type `play.example.com` into their client. The Minecraft client automatically queries DNS for `_minecraft._tcp.play.example.com`, resolves the assigned tunnel port, and establishes the TCP handshake.
 
 ### 4. Automated Visitor Sandboxing (Adventure Gatekeeper)
 To permit open public visits while protecting the world from griefing without heavy permission plugins:
