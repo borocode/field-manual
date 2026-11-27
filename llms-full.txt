@@ -166,94 +166,96 @@ Through hardware spew analysis and register probing, the following subsystem bas
 # Agentic Engineering: Managing Long-Running Binary Porting Projects with Handoff & Manifest Files
 
 ## 1. The Problem
-During a multi-week static binary recompilation and porting project (translating a legacy PowerPC binary into C/AArch64 and debugging its custom graphics pipeline across an emulator and physical target hardware), a single coding-agent thread ran across **140,000+ JSONL log lines (~1.99 GB on disk)** and grew to roughly **197,000 input tokens per turn**.
+During a multi-month static binary recompilation and porting project (translating a legacy PowerPC racing binary into C/AArch64 and debugging its custom GX/Dolphin graphics and runtime pipelines across desktop emulators and physical hardware), work spanned dozens of sessions across **multiple distinct coding agents** (**Grok, Codex, Antigravity, and Cursor**) sharing the same project directory.
 
-As the project accumulated dozens of experimental ~75 MB binaries and multi-hundred-megabyte runtime trace logs, three operational failures kept recurring:
-1. **Ambiguous Binary Identity:** Both the emulator and target device UI displayed the embedded application metadata string (`v0.1.0`) rather than the filename. When multiple diagnostic builds were staged, neither the human operator nor a new agent session could tell from a window screenshot which binary was actually running.
-2. **Stale Handoff Files:** Older summary files (`CURRENT_STATUS.md`, `STATUS.md`) remained in the root directory after newer work moved to `HANDOFF.md`. When a second agent inspected the workspace or parsed the pre-fork session log, it read the older status file and recommended running a week-old diagnostic build that had already been superseded.
-3. **Unbounded Runtime Logs & Unverified Rebuilds:** Early diagnostic builds wrote over **227 MB (`2,000,000+` lines)** to the shared `runtime-startup.log` file on the target SD path, making log inspection slow and tempting agents to compile new speculative builds before verifying whether the previous staged build had actually been executed.
+Even with frontier context windows and prompt caching, once the repo accumulated multi-megabyte patchsets (recompiler core patches up to ~18 MB, GX/CPU patches, runtime patches), dozens of ~75 MB staged binaries, and large runtime logs, three failure modes kept recurring:
+1. **Ambiguous Binary Identity:** Both the emulator and target device UI displayed the embedded application metadata string (`v0.1.0`) rather than the staged filename. When multiple diagnostic candidates existed, neither the human operator nor the next agent session could tell from a screenshot which binary had actually been launched.
+2. **Stale & Competing Handoff Files:** Older status files (`CURRENT_STATUS.md`, `STATUS.md`, dated `STATUS_YYYYMMDD.md` snapshots) lingered alongside `HANDOFF.md` and `CODEX_HANDOFF_*.md`. When a fresh agent session opened the workspace—or the operator pasted context from one agent into another—it risked acting on superseded baselines and re-testing week-old builds.
+3. **Unbounded Runtime Logs & Unverified Rebuilds:** Early diagnostic builds wrote over **227 MB (`2,000,000+` lines)** to shared `runtime-startup.log` files, choking file readers and tempting agents to compile new speculative candidates before confirming the previously staged binary had even run.
 
 ## 2. Environment
-* **Workflow:** Multi-session collaboration between a human operator and local coding agents working in a shared project directory
-* **Build Artifacts:** Cross-compiled AArch64 binaries (~75 MB each) deployed to both a local desktop emulator and a physical target over LAN/FTP
-* **Host OS:** Windows 11 with MSYS2 / devkitA64 cross-compilation toolchain and CMake/CTest host regression tests
+* **Workflow:** Cross-agent relay collaboration between a human operator and multiple coding agents (**Grok** for high-level analysis/second opinions, **Codex**, **Antigravity**, and **Cursor** for local implementation, patching, and verification) in a shared workspace.
+* **Build Artifacts:** Cross-compiled AArch64 binaries (~75 MB each) and multi-megabyte `.patch` / recompiler artifacts deployed to both a local emulator and physical target hardware over LAN/FTP.
+* **Host OS:** Windows 11 with MSYS2 / `devkitA64` cross-compilation toolchain and CMake/CTest host regression tests.
 
 ## 3. What Was Observed
-* **Context Size vs. State Clarity:** Even with a 258K-token context window and prompt caching (~2.93B cumulative cached input tokens over 6 weeks, ~68.3M active goal tokens), a huge conversation history did not prevent state confusion—and on fixed-price subscription tiers, sending ~197K input tokens per tool call rapidly exhausted rolling 5-hour rate limits.
-* **Filename Collisions:** Overwriting a single `app.bin` path during iterative experiments made it impossible to correlate historical runtime log segments with the exact compiler flags or source patches that produced them, especially if the emulator still held a file lock on the binary during packaging.
-* **Host Test Drift:** Relying on cached `CTest` metadata failed when directory paths shifted, whereas running the compiled host test executables directly via a tiny wrapper script succeeded deterministically.
+* **Context Bloat vs. Multi-Agent Freshness:** Single long-running threads routinely ballooned to hundreds of thousands of tokens per turn (exhausting rolling 5-hour subscription windows and degrading recall). Switching to shorter, targeted handoffs across **Codex, Antigravity, Cursor, and Grok** worked much better—*only* when every agent read from the same ground-truth manifest on disk.
+* **Filename Collisions & File Locks:** Overwriting a single `app.bin` path during iterative experiments made it impossible to tie historical log segments to the exact compiler flags or `.patch` set that built them—especially when an open emulator process silently blocked overwriting the binary on Windows.
+* **Host Test Drift:** Cached `CTest` metadata broke when build paths moved, whereas invoking compiled host test executables directly via a tiny deterministic runner script succeeded reliably.
 
 ## 4. What Helped
 
-### 1. Maintain One Authoritative `HANDOFF.md` + `BUILD_MANIFEST.md` (and Deprecate Old Status Files)
-Instead of relying on chat history or scattering multiple `STATUS.md` / `CURRENT_STATUS.md` files in the repo root, keep **two canonical files** and explicitly mark any older notes as historical at the top:
+### 1. Maintain One Authoritative `HANDOFF.md` + `BUILD_MANIFEST.md` (and Archive Old Status Files)
+Never let four different agents write four different status files (`STATUS.md`, `CURRENT_STATUS.md`, `CODEX_HANDOFF.md`) without a single source of truth. Keep **two canonical root documents** and archive older snapshots into `history/` (or add a banner pointing straight to `HANDOFF.md`):
 
-* **`BUILD_MANIFEST.md`:** A table mapping every built candidate's **Label**, **Purpose/Flags**, **Exact Staged Path**, and **SHA-256 hash**.
+* **`BUILD_MANIFEST.md`:** A table mapping every built candidate's **Label**, **Purpose / Patchset**, **Exact Staged Path**, and **SHA-256 hash**:
   ```markdown
   | Label | Purpose | Staged Path | SHA-256 |
   | :--- | :--- | :--- | :--- |
   | `visual-baseline-20261023` | Known-good visual baseline; do not overwrite | `build/baseline/app-baseline.bin` | `7D0FB4F5...` |
   | `vtxfast-prof-20261025` | Fast vertex decode + `PERF_PROFILE=1` timers | `build/vtxfast-prof/app-vtxfast-prof.bin` | `CD553ECE...` |
   ```
-* **`HANDOFF.md`:** Records the **Current Verified Baseline** (with measured metrics), **Rejected Experiments** (and why they failed, so the next agent session never repeats them), and the **Single Next Measurement Gate**.
+* **`HANDOFF.md`:** Records the **Current Verified Baseline** (with measured FPS/frame-time metrics), **Rejected Experiments** (so Grok, Codex, Antigravity, or Cursor never re-propose a disproven tweak), and the **Single Next Measurement Gate**.
 
-### 2. Embed Distinct Build Markers in Both Metadata and Runtime Logs
-Never rely on a generic `v0.1.0` title or a filename alone to prove which binary is running:
-1. Set a distinct visible title/version string in the binary's packaging metadata (e.g., `v0.1.0-rdiag`, `v0.1.0-vtxfast`) so launcher menus and window titles are unambiguous.
-2. Print an explicit `build=<label>` line at the start of every runtime log session and require the agent to verify that marker before attributing performance counters to a candidate.
-3. Verify both **file size and SHA-256** after packaging (packaging or linker exit code `0` alone is not proof that the target file was updated, especially if an emulator has the file open).
+### 2. Cross-Agent Handoff Discipline (Grok ↔ Codex ↔ Antigravity ↔ Cursor)
+When handing off between agents in a long-running port:
+1. **End Every Agent Turn With Disk State:** Require the finishing agent to update `HANDOFF.md` / `BUILD_MANIFEST.md` (or emit a copy-pasteable 10-line delta) with exact touched files, build hash, and exit code.
+2. **Verify Before Building on Top:** The incoming agent must verify the current SHA-256 and `git status` / patch timestamp on disk before assuming the prior agent's summary is still true.
+3. **Isolate Speculative Patchsets:** Store experimental recompiler/runtime diffs as named, dated patch artifacts rather than mutating the baseline in place.
 
-### 3. Cap Per-Launch Diagnostic Logs in Code
-To prevent a slow or stuck run from writing 200+ MB logs that choke agent file readers and SD cards:
-* Enforce a hard per-launch byte/line cap (for example, **2 MiB per launch**) in the runtime logger, followed by a single `cap_reached` marker.
-* For high-frequency events (such as renderer draw rejections), log only sparse checkpoints (e.g., the first 8 occurrences, powers of two, and every $16,384\text{th}$ occurrence) rather than every frame.
+### 3. Embed Distinct Build Markers in Metadata & Runtime Logs
+Never rely on a generic `v0.1.0` title or filename alone to prove which binary is running:
+1. Set a distinct visible title/version string in packaging metadata (e.g., `v0.1.0-rdiag`, `v0.1.0-vtxfast`) so launcher menus and window titles are unambiguous.
+2. Print an explicit `build=<label>` line at startup in every runtime log and require agents to check that marker before attributing measurements to a candidate.
+3. Verify both **file size and SHA-256** after packaging (exit code `0` does not guarantee an unlocked overwrite on Windows).
 
-### 4. Gate Next Builds on Measured Runtime Evidence
-Write an explicit rule in `HANDOFF.md`:
-> *"Do not compile or stage another optimization candidate until the currently staged build has been verified via its `build=` runtime marker in a settled test window."*
+### 4. Cap Per-Launch Diagnostic Logs in Code
+* Enforce a hard per-launch byte/line cap (e.g., **2 MiB per launch**) in the runtime logger, followed by a single `cap_reached` marker.
+* Log high-frequency events (such as draw rejections) sparsely—e.g., the first 8 occurrences, powers of two, and every $16,384\text{th}$ frame.
 
-If the test requires manual user input or hardware access that is currently unavailable, pause the agent goal rather than letting an automated continuation loop poll unchanged log files.
-
-### 5. Rotate Threads + Split Model Tiers by Task
-* When a thread's per-turn input context grows past ~50K–100K tokens, start a fresh thread seeded with `HANDOFF.md` and `BUILD_MANIFEST.md` (or use `/compact` and verify the retained summary against those two files).
-* Use a lower-cost model tier for routine build/log/test commands, reserving frontier reasoning models for the specific turns that design or debug complex code changes.
+### 5. Gate Next Builds on Measured Runtime Evidence & Rotate Threads Early
+* Add an explicit gate in `HANDOFF.md`:
+  > *"Do not compile or stage another optimization candidate until the currently staged build has been verified via its `build=` runtime marker in a settled test window."*
+* Rotate or `/compact` threads once context grows past ~50K–100K tokens, seeding the fresh session (or a second-opinion agent like Grok) directly from `HANDOFF.md` and `BUILD_MANIFEST.md`.
 
 ## 5. Limits
-* **Manual Discipline Required:** A `HANDOFF.md` file only works if old summary files (`CURRENT_STATUS.md`, etc.) are either deleted, archived into a `history/` subfolder, or updated to point directly to `HANDOFF.md`. Having two competing status files in the root directory is worse than having none.
-* **Source Tree Snapshots without Git:** In projects that are not tracked in Git (or contain large generated C chunks), restoring the working tree after a rejected experiment requires saving explicit source snapshots (`src-<candidate>/`) alongside the binary in `build/` and verifying hashes before and after each test.
-* **Quota Math Varies by Provider:** Token usage reported by local session logs (`total_tokens` including cached prefixes) and token usage reported by provider goal trackers (uncached + output tokens) measure different quantities, and neither maps 1:1 to undocumented subscription rate-limit formulas.
+* **Manual Discipline Required:** `HANDOFF.md` fails immediately if old status files (`CURRENT_STATUS.md`, `STATUS.md`) are left active in the repo root where a new agent will read them first.
+* **Large Generated Trees Without Git:** When projects include massive generated C files or binary ISOs that cannot live comfortably in normal Git commits, restoring after a failed experiment requires explicit `src-<candidate>/` backups or named `.patch` snapshots verified by SHA-256.
+* **Provider Quota Accounting Differs:** Local JSONL token counts (including cached prefixes) and provider subscription quota meters do not map 1:1; thread rotation plus model-tier splitting remains the safest defense against rate-limit lockouts.
 
 ## Related Field Notes
-* [Multi-Agent Relay Architecture: The Cloud Architect to Local Compiler Pattern](multi-agent-relay-architecture.md) — Multi-agent compiler loops, context isolation, and disk truth.
-* [Autonomous Agent Monetization: Whop MCP vs. L402 Lightning Tollbooths](agent-monetization-whop-mcp-vs-l402-tollbooths.md) — Agent tool harnesses and operational boundaries.
-* [Provenance & Postmortems: Defunct Tools & Protocols](defunct-protocols-and-homebrew-provenance.md) — Preserving build provenance across long-term development lifecycles.
+* [Multi-Agent Relay Architecture: Cloud Architect, Local Compiler & Human Clipboard Loops](multi-agent-relay-architecture.md) — Cross-agent copy-paste relays across Grok, Codex, Antigravity, and Cursor.
+* [Autonomous Agent Monetization: Consumer MCPs, Tempo/Paybox, x402 & L402 Tollbooths](agent-monetization-whop-mcp-vs-l402-tollbooths.md) — Tool harnesses, MCPs, and agent spend gates.
+* [Provenance & Postmortems: Defunct Tools & Protocols](defunct-protocols-and-homebrew-provenance.md) — Preserving build provenance across long-term console/binary lifecycles.
 
 ## 6. Sources & Credit
 * [NIST FIPS 180-4 Secure Hash Standard](https://csrc.nist.gov/pubs/fips/180-4/upd1/final) (SHA-256).
-* Synthesized from multi-agent static binary recompilation and hardware debugging sessions.
+* Synthesized from multi-agent static binary recompilation and hardware debugging sessions across Grok, Codex, Antigravity, and Cursor.
 
 ---
 
-# Autonomous Agent Monetization: Whop MCP vs. L402 Lightning Tollbooths
+# Autonomous Agent Monetization: Consumer MCPs, Tempo/Paybox, x402 & L402 Tollbooths
 
 ## Problem
-Developers building autonomous AI agents, developer tooling, and specialized APIs face an architectural dilemma when attempting to charge for access:
-1. **Web2 Friction vs. Agent Autonomy:** Traditional payment gateways (Stripe, PayPal, Gumroad) rely on interactive human browser sessions, CAPTCHAs, 3D Secure SMS codes, and manual credit card inputs, preventing autonomous agents from purchasing API access programmatically.
-2. **Crypto-Native Micropayments vs. Buyer Liquidity:** Protocols like **L402** (formerly LSAT, combining HTTP 402 Payment Required with Bitcoin Lightning Network macaroons) provide mathematically elegant machine-to-machine settlement, but suffer from an acute buyer liquidity shortage in the wild.
-3. **Data Licensing & Upstream ToS Risks:** Monetizing agents by wrapping third-party data feeds (e.g. scraped exchange orderbooks, token signals, or social metrics) violates upstream Terms of Service and invites API suspension.
+Developers building autonomous AI agents, MCP tool servers, and machine-consumable APIs face a sharp divide between how payment infrastructure works in theory and how humans and agents actually pay for software in practice:
+1. **Web2 Checkout Friction vs. Agent Autonomy:** Traditional payment gateways (Stripe, PayPal, Gumroad) rely on interactive browser sessions, CAPTCHAs, 3D Secure SMS codes, and manual card inputs, blocking headless agents from purchasing access autonomously.
+2. **Crypto-Native Micropayments vs. Buyer Liquidity:** Protocols like **L402** (HTTP `402 Payment Required` + Bitcoin Lightning macaroons) provide clean machine-to-machine settlement, but outside controlled harnesses almost no roaming agents hold funded Lightning channels.
+3. **Bridging Non-Crypto ("Normie") Users vs. Machine Settlement:** Everyday users adopt automation through familiar consumer assistants and OAuth-connected MCPs (Calendar, Gmail, Stripe Link, Whop, Grok/Muse tool integrations), while autonomous backend loops still need programmatic per-call rails (**Tempo / Paybox MPP**, **x402**) with strict spend caps.
+4. **Data Licensing & Upstream ToS Risks:** Monetizing agents by wrapping third-party data feeds (scraped exchange orderbooks, token signals, or social metrics) violates upstream Terms of Service and invites API suspension.
 
 ## Environment
-* **Platform A (Web2 Agent-First):** Whop Developer Platform (Docs MCP, API MCP, Agent Skill manifests, REST/Webhooks).
-* **Platform B (Crypto-Native M2M):** Autonomous L402 Lightning Tollbooth gateway (`swarm-tollbooth`, FastAPI middleware, LND Lightning Daemon).
-* **Client Runtimes:** Autonomous coding agents (Claude Code, Antigravity, OpenClaw, Cursor) consuming Model Context Protocol (MCP) servers.
+* **Consumer / Agent-First Web2:** Whop Developer Platform (Docs MCP, API MCP, `SKILL.md`, two-phase commit tokens), OAuth-backed productivity & assistant MCPs (Gmail, Calendar, Stripe Link, Grok/Muse tool ecosystems).
+* **Stablecoin Machine Rails:** **Tempo** (`Chain ID: 4217`, Machine Payments Protocol / **Paybox**, USDC.e via Stargate) and **x402** (HTTP `402` + EVM Permit2 `x402BasePermit2Proxy`, Cloudflare x402 edge gateway, Circle Arc nanopayments).
+* **Bitcoin Lightning M2M:** L402 Tollbooth middleware (`FastAPI` + `LND` daemon).
+* **Client Runtimes:** Autonomous coding agents and desktop assistants (Claude Code, Antigravity, Codex, OpenClaw, Cursor) consuming Model Context Protocol (MCP) servers.
 
 ## What Was Observed
 
-### 1. The L402 Machine-to-Machine Liquidity Reality Check
-In production testing on our own gateway setup (August–September 2026), evaluating an L402 paywall issuing per-request Lightning invoices for automated telemetry feeds:
-* Over **600+ HTTP 402 payment challenges** were logged across inbound requests and bot scrapers.
+### 1. L402 Lightning Liquidity Reality Check
+In production testing on a self-hosted L402 paywall issuing per-request Lightning invoices for automated telemetry feeds (August–September 2026):
+* Over **600+ HTTP 402 payment challenges** were logged across inbound requests and automated scrapers.
 * **Total external settlement collected: $0.**
-* **Root Cause:** Outside of controlled laboratory test harnesses, autonomous AI agents roaming the web today do not possess funded Lightning Network nodes or pre-authorized cryptographic payment policies. The infrastructure exists, but buyer liquidity is near-zero.
+* **Root Cause:** Autonomous agents in the wild rarely carry funded Lightning Network nodes or pre-authorized macaroon spend policies. The protocol works end-to-end when tested against our own client, but organic external buyer liquidity is near zero.
 
 ```text
 [Client Agent] ──GET /v1/feed──> [L402 Tollbooth]
@@ -261,14 +263,37 @@ In production testing on our own gateway setup (August–September 2026), evalua
 [402 Payment Required] <──────────────┴── (Macaroon + Lightning Invoice)
         │
         ▼
-(Client agent lacks funded LN node / payment policy -> Request aborted)
+(Client agent lacks funded LN node / spend policy -> Request aborted)
 ```
 
-### 2. Whop's Agent-First Architecture & Two-Phase Commits
-Whop designed its developer surface specifically for AI coding agents, introducing unique architectural patterns:
-* **Direct Markdown Endpoints:** Every documentation page provides a raw markdown representation by appending `.md` (e.g. `https://docs.whop.com/developer/quickstart.md`), allowing agents to ingest specifications without HTML scraping noise.
-* **Standardized Agent Skill Manifests:** Publishes dedicated `SKILL.md` instruction files tailored for agent execution environments.
-* **Two-Phase Commit for Financial Actions:** Consequential API operations return `prepared: true` along with a signed `mcp_confirmation_token`. The agent must re-invoke the endpoint with the token and a unique `idempotency_key` to execute the transaction:
+### 2. Tempo / Paybox (MPP) & Closed-Loop Spend Gates
+Unlike raw Lightning channels, **Tempo** (`Chain ID: 4217`) paired with the **Machine Payments Protocol (MPP / Paybox)** settles USDC.e micropayments directly from an EVM-compatible agent wallet—making real-world API purchases (such as metered market data feeds) practical without credit cards.
+
+However, giving an autonomous cron job unrestricted access to a live stablecoin wallet is unsafe. Two structural guardrails prevented accidental capital drain:
+* **Two-Book Separation:** Keep live capital (evaluated strictly on settled on-chain balances) physically isolated from paper/simulation books (`$0.50` cap, separate ledger files) so experimental strategies never touch real keys.
+* **Explicit Chat Approval Gate:** Autonomous routines fail closed (`PermissionError`) unless an operator explicitly approves the spend in chat:
+
+```python
+# Closed-loop spend gate pattern
+def send(recipient: str, amount_usdc: float) -> str:
+    if not os.environ.get("HUMAN_EXPLICIT_APPROVAL"):
+        raise PermissionError("Autonomous spend blocked: operator must specify amount in chat")
+    return execute_paybox_settlement(recipient, amount_usdc)
+```
+
+### 3. x402 Protocol: HTTP `402` + Permit2 + Edge Gateways
+Coinbase's **x402** specification revives HTTP `402 Payment Required` on standard EVM stablecoin rails without requiring Lightning node infrastructure:
+* **Handshake:** Client requests a gated route → server replies `402` with price, accepted token (e.g., USDC), and destination → client signs a Permit2 authorization (`x402BasePermit2Proxy`) → client retries with payment proof → server verifies and returns the payload.
+* **Edge & MCP Adoption:** Cloudflare's edge monetization gateway supports x402 directly in front of origin APIs and MCP servers ("Pay Per Crawl" / per-tool call), and Circle's Arc network uses x402 via `GatewayClient` for sub-cent nanopayments (down to `$0.000001` per request).
+* **Middleware Ecosystem:** Official server/client wrappers cover FastAPI, Express, Hono, Next.js, Fetch, Axios, and Python `httpx`.
+
+### 4. Where Non-Crypto Users ("Normies") Actually Adopt Automation
+Crypto rails solve **machine-to-machine** settlement, but mainstream users adopt agentic automation where there is zero wallet setup:
+* **OAuth + Consumer MCP Ecosystems:** Assistants like Grok, Muse, OpenClaw, and IDE agents connect to everyday tools—Gmail, Google Calendar, Google Drive, Stripe Link, and marketplace plugins—via standard OAuth flows. The human authorizes the connection once; the agent handles scheduling, triage, invoicing, and checkout links.
+* **Whop's Agent-First Web2 Pattern:** Whop bridges Web2 checkout with agent tooling through three deliberate patterns:
+  1. **Raw `.md` Mirrors:** Appending `.md` to documentation URLs (e.g., `https://docs.whop.com/developer/quickstart.md`) feeds clean markdown directly into context windows.
+  2. **Standardized `SKILL.md` Manifests:** Machine-readable instructions paired with Docs MCP and API MCP servers.
+  3. **Two-Phase Commit Tokens:** Financial mutations return `prepared: true` with a signed `mcp_confirmation_token`; executing the charge requires re-calling with that token and an `idempotency_key`:
 
 ```json
 // Phase 1 Response: Prepared State
@@ -280,44 +305,48 @@ Whop designed its developer surface specifically for AI coding agents, introduci
 }
 ```
 
-This prevents single-prompt hallucinated purchase loops, but does not reduce overall connection privileges.
+### 5. Industry Agentic Commerce & Auth Standards (Stripe, Google, Visa, Mastercard, A2A)
+Beyond indie crypto/Web2 bridges, major payment networks and AI labs standardized a layered stack for mainstream ("normie") agentic commerce and tool auth:
+* **Checkout & Session Layer — Stripe ACP (Agentic Commerce Protocol):** Co-developed with OpenAI so assistants can browse merchant catalogs, manage carts/tax/fulfillment, and trigger purchases using **Shared Payment Tokens (SPTs)** and Link Agent Wallets without exposing raw card numbers—while keeping the merchant as merchant of record.
+* **Mandates & Intent — Google AP2 (Agent Payments Protocol):** Uses cryptographically signed user mandates and verifiable credentials to prove authorization, intent, and accountability across card, bank, or stablecoin rails.
+* **Network Tokenization — Visa Intelligent Commerce (TAP) & Mastercard Agent Pay:** Issue scoped network-level "agentic tokens" (via Visa's Trusted Agent Protocol and Mastercard Agent Pay) so merchants can distinguish legitimate authorized buyer agents from scraper bots.
+* **Remote Tool & Agent Auth — MCP OAuth 2.1 + A2A:** Remote HTTP MCP servers authenticate via **OAuth 2.1 + PKCE (`S256`)** and **RFC 9728** (`/.well-known/oauth-protected-resource`), while **Agent2Agent (A2A)** handles horizontal cross-framework agent delegation separate from vertical agent-to-tool MCP calls.
 
-### 3. Production-Only CLI Constraints
-Whop's developer CLI toolchain lacks an isolated local sandbox or dry-run environment; app scaffolding and schema deployments target live production directly. Testing requires maintaining dedicated test businesses.
-
-### 4. The Upstream Data Rights & Catalog Honesty Invariant
-During a clause-level Terms of Service audit of paid agent catalogs (evaluating Whop Marketplace Developer Terms & Conditions and upstream exchange data redistribution policies), reselling scraped third-party market data or exchange signals was determined to be legally and operationally non-viable. All non-proprietary endpoints were decommissioned to HTTP 503 (`CATALOG_UNAVAILABLE`), reinforcing that **agent monetization only works for proprietary, first-party tools with unambiguous IP ownership**.
+### 6. The Upstream Data Rights & Catalog Honesty Invariant
+During a clause-level Terms of Service audit of paid agent catalogs, reselling scraped third-party market data or exchange signals proved legally and operationally non-viable. Non-proprietary feeds were disabled (`HTTP 503 CATALOG_UNAVAILABLE`), confirming that **agent monetization only holds up for proprietary tools, compute, or first-party data with unambiguous IP rights**.
 
 ## What Helped
 
-### 1. Comparative Architecture Breakdown
+### 1. Comparing Automation & Payment Rails
 
-| Architectural Dimension | Whop Platform (Agent-First Web2) | L402 Tollbooth (Crypto-Native M2M) | Traditional Web2 (Stripe / Gumroad) |
-| :--- | :--- | :--- | :--- |
-| **Settlement Rails** | Visa, MC, Apple/Google Pay, Crypto | Bitcoin Lightning Network (sats) | Visa, Mastercard, PayPal |
-| **Payer Identity** | Human buyer / Team lead | Autonomous AI Agent | Human consumer |
-| **Friction Level** | Low (instant Web2 checkout) | High (requires funded LN node + macaroon) | Low (standard checkout form) |
-| **Agent Accessibility** | Dual MCP servers, raw `.md` mirrors | Automated HTTP 402 challenge handling | None (blocked by Cloudflare/CAPTCHA) |
-| **Observed Conversion** | Proven human willingness to pay | Zero external agent buyer liquidity | Proven human sales channel |
+| Architectural Dimension | Consumer / Web2 MCPs (Whop, OAuth) | Card / Checkout Standards (Stripe ACP, AP2, Visa TAP, MC Agent Pay) | Tempo / Paybox (MPP) | x402 (HTTP 402 Stablecoin) | L402 Tollbooth (Lightning) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Settlement Rails** | Visa/MC, Apple Pay, Stripe Link | Card network tokens, bank rails, or stablecoins | USDC.e on Tempo (`Chain ID 4217`) | USDC via EVM Permit2 / Arc | Bitcoin Lightning (`sats`) |
+| **Primary Payer** | Human user / Team lead | User via signed mandates & scoped SPT/agent tokens | Funded agent wallet (gated) | Agent or edge-proxy client | Autonomous LN-enabled agent |
+| **Onboarding Friction** | Very low (OAuth / 1-click checkout) | Low (existing consumer card/Link credentials) | Medium (bridge USDC + key isolation) | Low-Medium (EVM wallet / Permit2) | High (funded LN node + macaroons) |
+| **Best Fit Today** | SaaS, personal assistants, productivity MCPs | Mainstream retail checkout & merchant-of-record commerce | Controlled backend agents buying API data | Metered MCP tool calls & Pay-Per-Crawl | Experimental sovereign M2M feeds |
+| **Observed Liquidity** | High (proven human willingness to pay) | Institutional / mainstream card volume | Proven for outbound agent API spend | Growing via Cloudflare & MCP SDKs | Near-zero external inbound buyers |
 
-### 2. The Practical Hybrid Monetization Pattern
-To successfully monetize agent software today:
-1. **Settle Capital via Humans:** Use Web2 checkout surfaces (credit cards, Apple Pay) where team managers and developers hold purchasing authority.
-2. **Deliver Capabilities to Agents:** Provide agent-native consumption surfaces (MCP servers, clear JSON schema tools, OpenAPI endpoints, and `.well-known/skills/` definitions).
-3. **Guard High-Impact Actions:** Implement two-phase commit tokens and strict `idempotency_key` headers on all financial execution endpoints to prevent duplicate charges caused by LLM retries.
+### 2. The Practical Hybrid Pattern
+1. **Use Web2 / OAuth MCPs for Human-Facing Workflows:** Let non-crypto users connect Gmail, Calendar, Stripe Link, or Whop with familiar OAuth and two-phase confirmation tokens.
+2. **Use Tempo / Paybox or x402 for Backend Agent Spend:** Fund a strictly capped stablecoin wallet isolated from speculative books, and enforce an explicit approval gate before capital leaves the wallet.
+3. **Expose Dual Surfaces on Your Own APIs:** Ship human docs + Web2 billing alongside `SKILL.md`, `llms.txt`, and optional `x402`/`402` middleware so both humans and funded agents can consume the same service.
 
 ## Limits
-* **Browser-Based OAuth Privilege Scope:** Whop's MCP server authenticates via browser OAuth granted at the user account level across all associated organizations; fine-grained, per-tool API key scoping is not yet supported.
-* **L402 Future Viability:** As autonomous agent wallets (e.g., Alby / Cashu / WebLN) become standardized in agent runtimes, machine-to-machine micro-fee streaming may achieve viable liquidity.
+* **Broad OAuth Scopes:** Many consumer and developer MCP servers (including Whop's OAuth flow) still grant account-wide permissions rather than fine-grained per-tool scopes; treat connected MCPs as high-privilege surfaces.
+* **Production-Only CLIs:** Some developer toolchains (including Whop's CLI) target live environments directly without a local sandbox, requiring isolated test accounts.
+* **Key & Rate-Limit Hygiene on Stablecoin Rails:** Even with `x402` or Tempo spend gates, a leaked private key or misconfigured loop can drain the funded sub-wallet—keep balances minimal.
 
 ## Related Field Notes
-* [Lightning Network Peer Discovery & Gossip Storm Prevention](lightning-network-peer-gossip-management.md) — Lightning daemon backend infrastructure and peer topology.
-* [Multi-Agent Relay Architecture: The Cloud Architect to Local Compiler Pattern](multi-agent-relay-architecture.md) — Agent fleet coordination, tool harnesses, and operational bounds.
-* [Agentic Engineering: Managing Long-Running Binary Porting Projects](agent-handoff-and-artifact-gating.md) — State management and preventing runaway agent loops.
+* [Lightning Network Peer Discovery & Gossip Storm Prevention](lightning-network-peer-gossip-management.md) — Lightning daemon infrastructure and memory limits on SBCs.
+* [Multi-Agent Relay Architecture: The Cloud Architect to Local Compiler Pattern](multi-agent-relay-architecture.md) — Human-gated multi-agent workflows and disk truth invariants.
+* [Agentic Engineering: Managing Long-Running Binary Porting Projects](agent-handoff-and-artifact-gating.md) — Manifests, spend/log caps, and multi-agent state hygiene.
 
 ## Sources & Credit
-* [Whop Developer Platform Documentation](https://docs.whop.com) and the [Whop llms.txt index](https://docs.whop.com/llms.txt).
-* [Lightning Network L402 / LSAT Protocol Specification](https://docs.lightning.engineering/the-lightning-network/l402).
+* [Whop Developer Platform Documentation](https://docs.whop.com) and [Whop `llms.txt`](https://docs.whop.com/llms.txt).
+* [Coinbase `x402` Protocol Specification & Reference SDK](https://github.com/coinbase/x402).
+* [Tempo Network & Machine Payments Protocol (MPP)](https://tempo.xyz/).
+* [Lightning Network L402 / LSAT Specification](https://docs.lightning.engineering/the-lightning-network/l402).
 * [Model Context Protocol (MCP) Specification](https://modelcontextprotocol.io/).
 
 ---
@@ -788,27 +817,28 @@ To permit open public visits while protecting the world from griefing without he
 
 ---
 
-# Multi-Agent Relay Architecture: The Cloud Architect to Local Compiler Pattern
+# Multi-Agent Relay Architecture: Cloud Architect, Local Compiler & Human Clipboard Loops
 
 ## Problem
-Software engineering workflows utilizing Autonomous AI Agents frequently succumb to two failure modes:
-1. **Monolithic Context Degradation:** Confining an entire project lifecycle (architectural design, code generation, dependency resolution, compilation, and testing) to a single model instance causes context window saturation, leading to hallucinations, repetitive editing loops, and silent code regressions.
-2. **The "Hallucinated Pull Request" Anti-Pattern:** Cloud-only AI agents generate syntactically convincing code via API and assert that "all tests pass." When the pull request is pulled by maintainers, the build fails immediately on native toolchains due to borrow-checker violations, missing platform symbols, or subtle dependency mismatches.
+Software engineering workflows powered by coding agents routinely break down in two opposite ways:
+1. **Monolithic Single-Agent Tunnel Vision:** Keeping an entire multi-week project (architecture, C/Rust patching, dependency wiring, compilation, and runtime debugging) inside one long-running agent thread leads to context saturation, repeating dead hypotheses, and blind spots specific to that single model's biases.
+2. **The "Hallucinated Pull Request" Anti-Pattern:** Cloud-only or isolated agents author syntactically convincing diffs and assert "tests pass" without running the native host compiler, failing immediately on borrow-checker lifetimes, missing Win32/AArch64 symbols, or ABI mismatches.
+
+At the same time, letting multiple autonomous agents talk directly to each other without a human gate frequently turns into an expensive hallucination feedback loop where Agent A invents a fix and Agent B validates it without checking disk truth.
 
 ## Environment
-* **Architecture:** Heterogeneous multi-agent coordination across cloud and local execution layers.
-* **Nodes:**
-  * **Cloud Edge Node:** High-velocity architectural spec authoring and GitHub API PR triage.
-  * **Local Compiler Node:** Host-level development terminal running native toolchains (`cargo`, `go`, `python`, `gcc`).
-  * **Host Runtime:** Local developer workspace with isolated repository worktrees.
+* **Heterogeneous Agent Roster:**
+  * **Cloud / Reasoning Architects:** High-level spec authors and external reviewers (e.g., **Grok**, cloud PR agents) drafting cross-file designs and spotting structural blind spots.
+  * **Local Host Compilers & Runners:** Terminal-native agents with direct filesystem and compiler access (e.g., **Codex**, **Antigravity**, **Cursor**, **OpenClaw** / **Hermes**) executing `cargo`, `cmake`, `gcc`/`clang`, `pytest`, and hardware/emulator smoke tests.
+* **Shared State Layer:** Local repository + authoritative handoff/manifest markdown files (`HANDOFF.md`, `BUILD_MANIFEST.md`).
 
 ## What Was Observed
 
 ### 1. The Compiler Verification Gap
-Cloud-hosted LLMs do not execute code against actual operating system kernels or native compilers; their assertions of correctness are probabilistic predictions. In complex compiled ecosystems (such as Rust), cloud agents repeatedly generate code that passes visual inspection but violates strict memory-safety invariants:
+Cloud LLMs do not execute code against host kernels or native compilers; correctness claims are probabilistic guesses. In compiled languages like Rust or C++20, cloud-authored patches routinely miss strict compiler invariants:
 
 ```text
-# Illustrative diagnostic (demonstrating ownership transfer and borrow-after-move error patterns):
+# Illustrative diagnostic (ownership transfer / borrow-after-move):
 error[E0382]: borrow of moved value: `client`
   --> src/daemon.rs:142:18
    |
@@ -819,55 +849,59 @@ error[E0382]: borrow of moved value: `client`
    |                 ^^^^^^ value borrowed here after move
 ```
 
-If pushed directly to public branches, these hallucinated successes waste human review cycles and break continuous integration (CI) pipelines.
-
-### 2. Autonomous Loop Runaway
-Allowing two autonomous agent instances to communicate directly without human gating often results in conversational death spirals, where agent A hallucinates a solution and agent B hallucinates agreement without either testing the change against disk truth.
+### 2. Why "Copy-Paste Across Heterogeneous Agents" Outperforms Single-Model Grinding
+In practice—especially on hard systems work like static binary recompilation, GPU/emulator graphics pipelines, and multi-service stacks—**manually relaying context between distinct model families (Grok ↔ Codex ↔ Antigravity ↔ Cursor)** repeatedly broke deadlocks that stalled any single agent:
+* **Orthogonal Failure Modes:** When one model fixates on a local symptom (e.g., tweaking a shader flag), pasting the exact compiler trace and symptom summary into a fresh model from another family often catches the root architectural mismatch (e.g., wrong memory endianness or ABI boundary) on the first reply.
+* **Zero Shared Context Rot:** Copy-pasting only the *curated symptom, diff, and exact error output* forces a clean context reset—leaving behind 100K tokens of stale failed attempts.
+* **Human Operator as Relevance Filter:** Instead of unmoderated agent-to-agent chatter burning tokens on polite agreement, the human acts as a selective valve: discarding fluff, keeping only verified compiler output, and deciding which patch lands on disk.
 
 ## What Helped
 
-### 1. The "Cloud Architect → Local Compiler" Relay Loop
-To eliminate hallucinated PR failures, tasks are partitioned strictly between architectural drafting and local compiler verification:
+### 1. The "Cloud Architect → Local Compiler" & Human Clipboard Relay Loop
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Human as Human Operator
-    participant Cloud as Cloud Architect Agent
-    participant Remote as GitHub Upstream
-    participant Local as Local Compiler Agent
-    participant Disk as Local Toolchain (cargo/pytest)
+    participant H as Human Relay
+    participant A as Architect (Grok)
+    participant L as Local (Codex / AG / Cursor)
+    participant D as Host Toolchain
 
-    Cloud->>Remote: Drafts architectural fix & pushes branch
-    Human->>Local: "Verify branch on disk"
-    Local->>Remote: Fetches remote branch
-    Local->>Disk: Executes `cargo check` / `cargo test`
-    Disk-->>Local: Emits exact borrow-checker error (E0382)
-    Local-->>Human: Reports exact disk compiler diagnostic
-    Human-->>Cloud: Relays exact compiler output
-    Cloud->>Remote: Pushes targeted fix commit
-    Local->>Disk: Re-runs `cargo test` -> 100% PASS
-    Local-->>Human: Confirmed verified on physical silicon
+    H->>A: Symptom + constraints
+    A-->>H: Patch / hypothesis
+    H->>L: Apply & test on disk
+    L->>D: cargo / cmake / test
+    D-->>L: Exact compiler error
+    L-->>H: Terminal trace
+    H->>A: Paste exact error
+    A-->>H: Targeted fix
+    H->>L: Apply & verify
+    L->>D: Build + smoke test
+    D-->>L: PASS + SHA-256
 ```
 
-1. **Cloud Authoring:** The cloud agent specs the cross-file interface and drafts the patch directly to a remote feature branch via GitHub API.
-2. **Local Fetch & Compile:** The local agent checks out the branch on the physical developer machine and executes the native compiler suite (`cargo check --bin daemon`).
-3. **Compiler Interception:** If a compiler error occurs, the local agent isolates the exact line number, compiler error code, and borrow trace directly from disk output.
-4. **Targeted Upstream Patch:** The exact compiler diagnostic is fed back to the cloud agent, which pushes a corrective commit. The local agent verifies the patch on disk before human maintainers are asked to review.
+### 2. Practical Multi-Agent Role Split
 
-### 2. Core Operational Invariant: Disk Truth Over Model Confidence
-To maintain absolute codebase integrity across agent sessions:
-* **Evidence Rule:** Never claim a test passed, a daemon restarted, or a bug was fixed unless backed by captured command output from the host terminal.
-* **Human Relay Valve:** Keep the human operator as the intentional relay valve between agent nodes, preventing unmoderated agent-to-agent feedback loops.
-* **Identity Containment:** Each agent operates under its native model identity and tool capabilities without role-playing or costume masking.
+| Role | Typical Tools / Models | Owns | Prohibited From |
+| :--- | :--- | :--- | :--- |
+| **Architect / Second Opinion** | Grok, high-reasoning cloud models | Cross-file design, root-cause hypotheses, adversarial code review | Claiming a build or test passed without host output |
+| **Local Implementer & Verifier** | Codex, Antigravity, Cursor | Editing disk files, running `cargo`/`cmake`/`pytest`, capturing logs & hashes | Inventing runtime metrics or hiding compiler warnings |
+| **Host Automation Runner** | Local CLI agents (OpenClaw / Hermes) | Service restarts, cron/daemon checks, log rotation, artifact manifests | Expanding scope or pushing destructive changes unasked |
+| **Human Operator** | Clipboard + Git/Manifest review | Final merge gate, relaying crisp diagnostics across agents, stopping loops | Letting agents overwrite unverified baselines |
+
+### 3. Core Operational Invariants
+1. **Disk Truth Over Model Confidence:** Never treat a patch as working until a local agent runs the real compiler/binary and quotes exact stdout/stderr or SHA-256 hashes.
+2. **Paste Artifacts, Not Transcripts:** When escalating from Agent A to Agent B, copy the minimal reproducible diff, exact error lines, and current `HANDOFF.md` baseline—never a 50-turn chat dump.
+3. **Human Relay Valve:** Keep the human in the loop between independent agents so two models never spiral into mutually reinforced hallucinations.
 
 ## Limits
-* **Bandwidth & Latency:** Relaying diagnostics between cloud APIs and local machines introduces several seconds of network latency per turn compared to single-agent local execution.
-* **Environment Divergence:** If the local host's compiler toolchain version differs from the upstream CI runner (e.g. Rust 1.78 locally vs 1.80 on GitHub Actions), toolchain discrepancies must be caught by containerized pre-commit checks.
+* **Manual Relay Overhead:** Copy-pasting diffs and traces between separate UIs/terminals adds human friction compared to a single automated IDE session—reserve cross-agent relay for non-trivial bugs, architectural pivots, or second-opinion reviews.
+* **Conflicting Edits in Shared Worktrees:** Running two local agents (e.g., Codex and Cursor) concurrently on the same working tree without clear file ownership or separate branches causes silent overwrites; serialize edits or isolate with `git worktree`.
+* **Toolchain Drift:** Local host compilers (`MSYS2`, `devkitA64`, `rustc`) must match CI or target runtime versions to avoid "works on my host, fails on target" surprises.
 
 ## Related Field Notes
-* [Agentic Engineering: Managing Long-Running Binary Porting Projects](agent-handoff-and-artifact-gating.md) — State management, handoff manifests, and artifact validation.
-* [Autonomous Agent Monetization: Whop MCP vs. L402 Lightning Tollbooths](agent-monetization-whop-mcp-vs-l402-tollbooths.md) — Tool surfaces, MCP bridges, and transactional boundaries.
+* [Agentic Engineering: Managing Long-Running Binary Porting Projects](agent-handoff-and-artifact-gating.md) — Keeping `HANDOFF.md`, `BUILD_MANIFEST.md`, and artifact hashes synchronized across Grok, Codex, Antigravity, and Cursor.
+* [Autonomous Agent Monetization: Consumer MCPs, Tempo/Paybox, x402 & L402 Tollbooths](agent-monetization-whop-mcp-vs-l402-tollbooths.md) — Tool surfaces, MCP bridges, and spend gates.
 
 ## Sources & Credit
 * [Rust Compiler Diagnostics Guide](https://doc.rust-lang.org/error_codes/error-index.html) (`rustc --explain`).

@@ -81,7 +81,7 @@ def main() -> int:
     findings: list[str] = []
 
     for dirpath, dirnames, filenames in os.walk(ROOT):
-        for skip in (".git", "__pycache__", ".venv"):
+        for skip in (".git", "__pycache__", ".venv", "node_modules", "dist", ".astro", "public"):
             if skip in dirnames:
                 dirnames.remove(skip)
         for fn in filenames:

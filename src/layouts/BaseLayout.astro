@@ -1,0 +1,434 @@
+---
+import { ClientRouter } from 'astro:transitions';
+import type { SidebarGroup, TocHeading, FieldNote } from '../lib/notes';
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  description: string;
+  activeSlug?: string;
+  groups: SidebarGroup[];
+  notes: FieldNote[];
+  headings?: TocHeading[];
+}
+
+const {
+  title,
+  description,
+  activeSlug = '',
+  groups,
+  notes,
+  headings = [],
+} = Astro.props;
+
+const searchIndex = notes.map((n) => ({
+  slug: n.slug,
+  title: n.title,
+  sidebarTitle: n.sidebarTitle,
+  category: n.category,
+  summary: n.summary,
+  plainText: n.plainText.toLowerCase(),
+}));
+
+const showToc = headings.length > 0;
+---
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{title}</title>
+  <meta name="description" content={description} />
+  <meta name="theme-color" content="#39ff14" />
+
+  <link rel="icon" href="/favicon.ico" sizes="32x32" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Field Manual" />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:image" content="https://manual.boroghor.com/assets/og-card.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content={title} />
+  <meta name="twitter:description" content={description} />
+  <meta name="twitter:image" content="https://manual.boroghor.com/assets/og-card.png" />
+
+  <ClientRouter />
+</head>
+<body>
+  <div class="reading-progress" id="reading-progress" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="topbar-left">
+      <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Toggle navigation">☰</button>
+      <a href="/" class="brand-link">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>FIELD MANUAL</span>
+        <span class="brand-tag">v2.0</span>
+      </a>
+    </div>
+
+    <div class="topbar-right">
+      <button type="button" class="cmdk-trigger" id="cmdk-open" aria-label="Open search palette">
+        <span>Search notes...</span>
+        <span class="kbd-pill">/ · ⌘K</span>
+      </button>
+      <a href="/llms.txt" class="nav-pill hide-sm">llms.txt</a>
+      <a href="/SKILL.md" class="nav-pill hide-sm">SKILL.md</a>
+      <a href="https://github.com/borocode/field-manual" target="_blank" rel="noopener noreferrer" class="nav-pill">GitHub ↗</a>
+    </div>
+  </header>
+
+  <div class={`shell ${showToc ? '' : 'no-toc'}`}>
+    <aside class="sidebar" id="sidebar" aria-label="Field Manual Navigation">
+      <div class="sidebar-group">
+        <ul class="sidebar-list">
+          <li>
+            <a href="/" class={`sidebar-link ${activeSlug === '' ? 'is-active' : ''}`}>Overview &amp; Index</a>
+          </li>
+        </ul>
+      </div>
+
+      {groups.map((grp) => (
+        <div class="sidebar-group">
+          <h3 class="sidebar-heading">{grp.category}</h3>
+          <ul class="sidebar-list">
+            {grp.items.map((item) => (
+              <li>
+                <a
+                  href={`/notes/${item.slug}/`}
+                  class={`sidebar-link ${activeSlug === item.slug ? 'is-active' : ''}`}
+                >
+                  {item.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </aside>
+
+    <main class="main-content">
+      <slot />
+    </main>
+
+    {showToc && (
+      <aside class="toc" aria-label="On this page">
+        <p class="toc-title">On this page</p>
+        <ul class="toc-list">
+          {headings.map((h) => (
+            <li>
+              <a href={`#${h.id}`} class={`toc-link depth-${h.depth}`} data-toc-id={h.id}>
+                {h.text}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </aside>
+    )}
+  </div>
+
+  <!-- Command Palette -->
+  <div class="cmdk-backdrop" id="cmdk-backdrop" role="dialog" aria-modal="true" aria-label="Search Field Notes">
+    <div class="cmdk-modal">
+      <div class="cmdk-input-row">
+        <span class="cmdk-prompt">$</span>
+        <input
+          type="search"
+          id="cmdk-input"
+          class="cmdk-input"
+          placeholder="Search field notes by symptom, hardware, tool, or command..."
+          autocomplete="off"
+        />
+        <span class="kbd-pill">ESC</span>
+      </div>
+      <div class="cmdk-results" id="cmdk-results"></div>
+    </div>
+  </div>
+
+  <script is:inline src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js" integrity="sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr" crossorigin="anonymous"></script>
+
+  <script is:inline define:vars={{ searchIndex }}>
+    window.__FM_SEARCH_INDEX__ = searchIndex;
+  </script>
+
+  <script>
+    import '../scripts/motion.ts';
+  </script>
+
+  <script is:inline>
+    (function () {
+      function initPage() {
+        // Mobile sidebar drawer
+        var menuBtn = document.getElementById('mobile-menu-btn');
+        var sidebar = document.getElementById('sidebar');
+        if (menuBtn && sidebar) {
+          menuBtn.onclick = function () {
+            sidebar.classList.toggle('is-open');
+          };
+          sidebar.querySelectorAll('a').forEach(function (a) {
+            a.addEventListener('click', function () {
+              sidebar.classList.remove('is-open');
+            });
+          });
+        }
+
+        // Copy code buttons
+        document.querySelectorAll('.code-frame').forEach(function (frame) {
+          var btn = frame.querySelector('.copy-btn');
+          var code = frame.querySelector('pre code');
+          if (!btn || !code) return;
+          btn.onclick = function () {
+            navigator.clipboard.writeText(code.innerText).then(function () {
+              btn.textContent = 'COPIED';
+              btn.classList.add('copied');
+              setTimeout(function () {
+                btn.textContent = 'COPY';
+                btn.classList.remove('copied');
+              }, 1500);
+            });
+          };
+        });
+
+        // Render Mermaid diagrams
+        var mermaidNodes = Array.from(document.querySelectorAll('.mermaid:not([data-processed])'));
+        if (mermaidNodes.length > 0 && window.mermaid) {
+          if (!window.__fmMermaidInit) {
+            window.__fmMermaidInit = true;
+            window.mermaid.initialize({
+              startOnLoad: false,
+              theme: 'dark',
+              sequence: {
+                useMaxWidth: true,
+                actorMargin: 36,
+                messageMargin: 26,
+                boxMargin: 8,
+                actorFontSize: 13,
+                messageFontSize: 13
+              },
+              themeVariables: {
+                primaryColor: '#10181f',
+                primaryBorderColor: '#39ff14',
+                lineColor: '#4ade80',
+                primaryTextColor: '#f4f7fa',
+                actorBkg: '#0d1318',
+                actorBorder: '#39ff14',
+                actorTextColor: '#f4f7fa',
+                signalColor: '#4ade80',
+                signalTextColor: '#d5dde5',
+                noteBkgColor: '#10161c',
+                noteBorderColor: '#38e8ff',
+                noteTextColor: '#d5dde5'
+              }
+            });
+          }
+          window.mermaid.run({ nodes: mermaidNodes });
+        }
+
+        // Right-hand TOC scroll-spy
+        var tocLinks = Array.from(document.querySelectorAll('.toc-link'));
+        if (tocLinks.length > 0 && 'IntersectionObserver' in window) {
+          var targets = tocLinks
+            .map(function (el) { return document.getElementById(el.dataset.tocId); })
+            .filter(Boolean);
+          if (window.__fmObserver) window.__fmObserver.disconnect();
+          window.__fmObserver = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting) {
+                tocLinks.forEach(function (l) {
+                  l.classList.toggle('is-active', l.dataset.tocId === entry.target.id);
+                });
+              }
+            });
+          }, { rootMargin: '-75px 0px -70% 0px', threshold: 0 });
+          targets.forEach(function (t) { window.__fmObserver.observe(t); });
+        }
+
+        // Command Palette wiring (Pagefind full-text + instant fallback index)
+        var backdrop = document.getElementById('cmdk-backdrop');
+        var input = document.getElementById('cmdk-input');
+        var results = document.getElementById('cmdk-results');
+        var openBtn = document.getElementById('cmdk-open');
+        var selectedIdx = 0;
+        var currentMatches = [];
+        var searchSeq = 0;
+
+        async function getPagefind() {
+          if (window.__fmPagefind) return window.__fmPagefind;
+          if (window.__fmPagefindFailed) return null;
+          try {
+            var pf = await import('/pagefind/pagefind.js');
+            await pf.init();
+            window.__fmPagefind = pf;
+            return pf;
+          } catch {
+            window.__fmPagefindFailed = true;
+            return null;
+          }
+        }
+
+        function drawItems(items) {
+          currentMatches = items;
+          selectedIdx = 0;
+          if (items.length === 0) {
+            results.innerHTML = '<div class="cmdk-empty">No matching field records.</div>';
+            return;
+          }
+          results.innerHTML = items.map(function (item, idx) {
+            var subHtml = item.excerptHtml ? item.excerptHtml : escapeHtml(item.summary || '');
+            return (
+              '<a class="cmdk-item ' + (idx === 0 ? 'is-selected' : '') + '" href="' + escapeHtml(item.url) + '" data-idx="' + idx + '">' +
+                '<div class="cmdk-item-top"><span>' + escapeHtml(item.title) + '</span><span class="cmdk-item-cat">' + escapeHtml(item.category) + '</span></div>' +
+                '<div class="cmdk-item-sub">' + subHtml + '</div>' +
+              '</a>'
+            );
+          }).join('');
+        }
+
+        async function renderResults(q) {
+          if (!results) return;
+          var seq = ++searchSeq;
+          var rawQuery = (q || '').trim();
+          var query = rawQuery.toLowerCase();
+
+          if (!rawQuery) {
+            var initial = (window.__FM_SEARCH_INDEX__ || []).slice(0, 12).map(function (n) {
+              return {
+                url: '/notes/' + n.slug + '/',
+                title: n.sidebarTitle,
+                category: n.category,
+                summary: n.summary,
+              };
+            });
+            drawItems(initial);
+            return;
+          }
+
+          var pf = await getPagefind();
+          if (seq !== searchSeq) return;
+
+          if (pf) {
+            try {
+              var search = await pf.search(rawQuery);
+              if (seq !== searchSeq) return;
+              var loaded = await Promise.all(
+                search.results.slice(0, 10).map(function (r) { return r.data(); })
+              );
+              if (seq !== searchSeq) return;
+              var mapped = loaded.map(function (d) {
+                var slug = (d.url || '').replace(/^\/notes\//, '').replace(/\/$/, '');
+                var meta = (window.__FM_SEARCH_INDEX__ || []).find(function (n) { return n.slug === slug; });
+                return {
+                  url: d.url,
+                  title: meta ? meta.sidebarTitle : (d.meta && d.meta.title) || slug,
+                  category: meta ? meta.category : 'Pagefind Match',
+                  excerptHtml: d.excerpt || '',
+                };
+              });
+              drawItems(mapped);
+              return;
+            } catch {
+              // Fall back to in-memory index below
+            }
+          }
+
+          var fallback = (window.__FM_SEARCH_INDEX__ || []).filter(function (n) {
+            return (
+              n.title.toLowerCase().includes(query) ||
+              n.category.toLowerCase().includes(query) ||
+              n.summary.toLowerCase().includes(query) ||
+              n.plainText.includes(query)
+            );
+          }).slice(0, 12).map(function (n) {
+            return {
+              url: '/notes/' + n.slug + '/',
+              title: n.sidebarTitle,
+              category: n.category,
+              summary: n.summary,
+            };
+          });
+          drawItems(fallback);
+        }
+
+        function escapeHtml(s) {
+          return String(s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+        }
+
+        function openPalette() {
+          if (!backdrop || !input) return;
+          backdrop.classList.add('is-open');
+          input.value = '';
+          renderResults('');
+          getPagefind();
+          setTimeout(function () { input.focus(); }, 0);
+        }
+
+        function closePalette() {
+          if (!backdrop) return;
+          backdrop.classList.remove('is-open');
+        }
+
+        if (openBtn) openBtn.onclick = openPalette;
+        if (backdrop) {
+          backdrop.onclick = function (e) {
+            if (e.target === backdrop) closePalette();
+          };
+        }
+        if (input) {
+          input.oninput = function () {
+            renderResults(input.value);
+          };
+          input.onkeydown = function (e) {
+            var els = results ? Array.from(results.querySelectorAll('.cmdk-item')) : [];
+            if (e.key === 'ArrowDown' && els.length > 0) {
+              e.preventDefault();
+              selectedIdx = (selectedIdx + 1) % els.length;
+              els.forEach(function (el, i) { el.classList.toggle('is-selected', i === selectedIdx); });
+              els[selectedIdx].scrollIntoView({ block: 'nearest' });
+            } else if (e.key === 'ArrowUp' && els.length > 0) {
+              e.preventDefault();
+              selectedIdx = (selectedIdx - 1 + els.length) % els.length;
+              els.forEach(function (el, i) { el.classList.toggle('is-selected', i === selectedIdx); });
+              els[selectedIdx].scrollIntoView({ block: 'nearest' });
+            } else if (e.key === 'Enter' && currentMatches[selectedIdx]) {
+              e.preventDefault();
+              closePalette();
+              window.location.href = currentMatches[selectedIdx].url;
+            }
+          };
+        }
+
+        if (!window.__fmKeyBound) {
+          window.__fmKeyBound = true;
+          document.addEventListener('keydown', function (e) {
+            var bd = document.getElementById('cmdk-backdrop');
+            var active = document.activeElement;
+            var inInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+              e.preventDefault();
+              if (bd && bd.classList.contains('is-open')) closePalette();
+              else openPalette();
+            } else if (e.key === '/' && !inInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
+              e.preventDefault();
+              openPalette();
+            } else if (e.key === 'Escape' && bd && bd.classList.contains('is-open')) {
+              closePalette();
+            }
+          }, true);
+        }
+      }
+
+      document.addEventListener('astro:page-load', initPage);
+      if (document.readyState !== 'loading') initPage();
+      else document.addEventListener('DOMContentLoaded', initPage);
+    })();
+  </script>
+</body>
+</html>

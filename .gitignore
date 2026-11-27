@@ -3,3 +3,9 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# Astro build and generated assets
+node_modules/
+dist/
+.astro/
+public/

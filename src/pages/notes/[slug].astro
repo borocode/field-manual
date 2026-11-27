@@ -1,0 +1,61 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import NoteDiagram from '../../components/NoteDiagram.astro';
+import { getManualData, type FieldNote } from '../../lib/notes';
+
+export async function getStaticPaths() {
+  const { notes } = await getManualData();
+  return notes.map((note) => ({
+    params: { slug: note.slug },
+    props: { note },
+  }));
+}
+
+interface Props {
+  note: FieldNote;
+}
+
+const { note } = Astro.props;
+const { groups, notes } = await getManualData();
+---
+
+<BaseLayout
+  title={`${note.sidebarTitle} — Field Manual`}
+  description={note.summary}
+  activeSlug={note.slug}
+  groups={groups}
+  notes={notes}
+  headings={note.headings}
+>
+  <article data-pagefind-body>
+    <header class="note-header">
+      <div class="note-meta">
+        <span class="meta-chip accent">{note.category}</span>
+        <span class="meta-chip">{note.readingMinutes} min read</span>
+        <span class="meta-chip">{note.wordCount} words</span>
+      </div>
+      <h1 class="note-title">{note.title}</h1>
+    </header>
+
+    <NoteDiagram slug={note.slug} />
+
+    <div class="prose" set:html={note.html} />
+
+    {(note.prev || note.next) && (
+      <nav class="pager" aria-label="Field note pagination">
+        {note.prev && (
+          <a href={`/notes/${note.prev.slug}/`} class="pager-card">
+            <span class="pager-dir">← Previous</span>
+            <span class="pager-title">{note.prev.title}</span>
+          </a>
+        )}
+        {note.next && (
+          <a href={`/notes/${note.next.slug}/`} class="pager-card next">
+            <span class="pager-dir">Next →</span>
+            <span class="pager-title">{note.next.title}</span>
+          </a>
+        )}
+      </nav>
+    )}
+  </article>
+</BaseLayout>

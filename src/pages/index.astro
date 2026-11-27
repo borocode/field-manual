@@ -1,0 +1,63 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import HeroTelemetry from '../components/HeroTelemetry.astro';
+import { getManualData } from '../lib/notes';
+
+const { groups, notes } = await getManualData();
+const notesBySlug = new Map(notes.map((n) => [n.slug, n]));
+---
+
+<BaseLayout
+  title="Field Manual — Empirical Engineering & Systems Notes"
+  description="Curated empirical field notes covering hardware reverse-engineering, GPU broadcast pipelines, Linux/Windows virtualization, networking, and autonomous agent workflows."
+  activeSlug=""
+  groups={groups}
+  notes={notes}
+>
+  <section class="hero-grid">
+    <div>
+      <span class="hero-eyebrow">EMPIRICAL NOTES // WHAT FAILED, WHAT WAS MEASURED, WHAT HELPED</span>
+      <h1 class="hero-title">Field Manual</h1>
+      <p class="hero-sub">
+        Technical postmortems and reproducible fixes from real debugging sessions—written for both engineers and coding agents.
+      </p>
+      <div class="hero-actions">
+        <button type="button" class="btn-primary" onclick="document.getElementById('cmdk-open')?.click()">
+          Quick Search (⌘K)
+        </button>
+        <a href="/SKILL.md" class="btn-ghost">SKILL.md</a>
+        <a href="/llms.txt" class="btn-ghost">llms.txt</a>
+        <a href="/llms-full.txt" class="btn-ghost">llms-full.txt</a>
+      </div>
+    </div>
+
+    <HeroTelemetry noteCount={notes.length} domainCount={groups.length} />
+  </section>
+
+  {groups.map((grp) => (
+    <section class="domain-section" id={grp.categorySlug}>
+      <div class="domain-header">
+        <h2>{grp.category}</h2>
+        <span class="domain-count">{grp.items.length} notes</span>
+      </div>
+      <div class="card-grid">
+        {grp.items.map((item) => {
+          const note = notesBySlug.get(item.slug);
+          if (!note) return null;
+          return (
+            <a href={`/notes/${note.slug}/`} class="note-card">
+              <div>
+                <h3 class="note-card-title">{note.sidebarTitle}</h3>
+                <p class="note-card-summary">{note.summary}</p>
+              </div>
+              <div class="note-card-footer">
+                <span>{note.readingMinutes} min read</span>
+                <span>Read note →</span>
+              </div>
+            </a>
+          );
+        })}
+      </div>
+    </section>
+  ))}
+</BaseLayout>
