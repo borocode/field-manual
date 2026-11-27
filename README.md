@@ -7,6 +7,8 @@ Each note documents a specific problem where the root cause or working fix was n
 2. **Coding agents** can use the notes as structured reference material when troubleshooting similar symptoms.
 
 > **Scope & Safety Notice:** These notes record observations from specific machines and project setups. They are reference material, not universal rules, and should never override your own security policies, backups, or verification steps. Unconfirmed hypotheses or single-machine workarounds are explicitly labeled.
+>
+> **For Coding Agents:** Start with [`SKILL.md`](SKILL.md) for navigation rules, [`llms.txt`](llms.txt) for the note index, or [`llms-full.txt`](llms-full.txt) for single-file ingestion.
 
 ---
 
@@ -50,6 +52,8 @@ Every note in `notes/` follows a six-part structure:
   Architectural breakdown of dynamic single-GPU passthrough on Linux (AMD Ryzen 9 5950X / NVIDIA RTX 3080 Ti): display manager teardown, driver unbinding/rebinding hooks, dual-CCD CCX cache latency isolation, and raw NVMe VirtIO boot without dual-booting.
 * [**Headless 24/7 Unattended Disk Unlock (LUKS2 + TPM 2.0)**](notes/headless-unattended-disk-unlock-tpm2.md)  
   Configuring `systemd-cryptenroll` with Limine UKI on NVMe root, configuring PCR 7 Secure Boot and signed UKI policy while avoiding raw PCR 4/9 kernel upgrade lockout traps, and verifying passphrase validation non-destructively in userland.
+* [**OpenMPTCProuter Cellular Bonding: Raspberry Pi 5 & Hyper-V Server**](notes/openmptcprouter-cellular-bonding-pi5-hyperv.md)  
+  Multi-carrier cellular bonding with a Raspberry Pi 5 client and a Hyper-V Gen-2 Debian server: working around WSL2's missing `CONFIG_MPTCP`, disabling UEFI Secure Boot, isolating the Pi's 1.6 A USB port budget, and keeping Cloudflare DDNS DNS-only.
 * [**Cross-Play Minecraft Architecture: Geyser, Bedrock UDP & Reverse Tunneling**](notes/minecraft-crossplay-geyser-tunneling.md)  
   Bridging Java TCP and Bedrock UDP (RakNet/NetherNet) via PaperMC, Geyser, and Floodgate in Docker; reverse TCP tunneling with DNS SRV records; and local LAN discovery on consoles without Xbox Live auth.
 * [**Lightning Network Peer Discovery & Gossip Storm Prevention**](notes/lightning-network-peer-gossip-management.md)  
@@ -69,7 +73,7 @@ Every note in `notes/` follows a six-part structure:
 
 ## Pre-Publication Review Checklist
 
-Automated pattern scanning (`python scripts/check_sensitive_patterns.py`) is included **only as a secondary lint check**. Before pushing any commit to a public remote, perform a manual review of:
+Automated pattern scanning (`python scripts/check_sensitive_patterns.py`) and structural/index validation (`python scripts/validate_manual.py --check-llms`) are included **only as secondary lint checks**. Before pushing any commit to a public remote, perform a manual review of:
 1. **Filenames and directory structure** (`git status --ignored`, `git ls-files`)
 2. **Full text of every note** (checking for prose that identifies private infrastructure, account names, or third-party confidential data)
 3. **Git commit metadata and history** (`git log --stat -p`, `git log --format="%an <%ae>"`)

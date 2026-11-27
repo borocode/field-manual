@@ -14,6 +14,7 @@ safe to publish. Always perform a full human review of filenames, prose
 content, and git history before pushing to any remote.
 """
 
+import argparse
 import os
 import re
 import subprocess
@@ -69,6 +70,14 @@ def scan_text(source_label: str, text: str) -> list[str]:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Check field-manual for literal sensitive patterns.")
+    parser.add_argument(
+        "--working-tree-only",
+        action="store_true",
+        help="Scan tracked/working-tree files only and skip git commit history.",
+    )
+    args = parser.parse_args()
+
     findings: list[str] = []
 
     for dirpath, dirnames, filenames in os.walk(ROOT):
@@ -87,36 +96,37 @@ def main() -> int:
             except Exception as exc:
                 findings.append(f"{rel_path}:0: [Read Error] {exc}")
 
-    git_dir = os.path.join(ROOT, ".git")
-    if os.path.isdir(git_dir):
-        try:
-            proc = subprocess.run(
-                [
-                    "git",
-                    "-C",
-                    ROOT,
-                    "log",
-                    "--all",
-                    "-p",
-                    "--format=commit %H %an <%ae> %s",
-                ],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-            )
-            if proc.returncode == 0:
-                if proc.stdout:
-                    findings.extend(scan_text("git-history", proc.stdout))
-            else:
-                print(f"Error: Git history scan failed with exit code {proc.returncode}:\n{proc.stderr}", file=sys.stderr)
+    if not args.working_tree_only:
+        git_dir = os.path.join(ROOT, ".git")
+        if os.path.isdir(git_dir):
+            try:
+                proc = subprocess.run(
+                    [
+                        "git",
+                        "-C",
+                        ROOT,
+                        "log",
+                        "--all",
+                        "-p",
+                        "--format=commit %H %an <%ae> %s",
+                    ],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+                if proc.returncode == 0:
+                    if proc.stdout:
+                        findings.extend(scan_text("git-history", proc.stdout))
+                else:
+                    print(f"Error: Git history scan failed with exit code {proc.returncode}:\n{proc.stderr}", file=sys.stderr)
+                    return 2
+            except FileNotFoundError:
+                print("Error: 'git' command not found in PATH. Install git to verify commit history.", file=sys.stderr)
                 return 2
-        except FileNotFoundError:
-            print("Error: 'git' command not found in PATH. Install git to verify commit history.", file=sys.stderr)
+        else:
+            print("Error: No .git directory found. Git commit history must be scanned before release.", file=sys.stderr)
             return 2
-    else:
-        print("Error: No .git directory found. Git commit history must be scanned before release.", file=sys.stderr)
-        return 2
 
     if findings:
         print("Potential sensitive patterns detected (review manually):")
@@ -124,7 +134,8 @@ def main() -> int:
             print("  -", item)
         return 1
 
-    print("OK: No literal regex matches found in tracked files or git history.")
+    scope = "working-tree files" if args.working_tree_only else "tracked files or git history"
+    print(f"OK: No literal regex matches found in {scope}.")
     print("Reminder: Regex checks cannot detect contextual or prose leaks. Review all files manually.")
     return 0
 

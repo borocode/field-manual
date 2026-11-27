@@ -15,6 +15,7 @@
 * **Systems, Networks & Infrastructure**
   * [Single-GPU Dynamic VFIO](/notes/single-gpu-vfio-passthrough-architecture.md)
   * [Headless TPM2 Disk Unlock](/notes/headless-unattended-disk-unlock-tpm2.md)
+  * [OpenMPTCProuter Cellular Bonding](/notes/openmptcprouter-cellular-bonding-pi5-hyperv.md)
   * [Minecraft Cross-Play & Tunnels](/notes/minecraft-crossplay-geyser-tunneling.md)
   * [Lightning Peer Gossip Limits](/notes/lightning-network-peer-gossip-management.md)
   * [PowerShell Affinity Sign Extension](/notes/powershell-processor-affinity-sign-extension.md)

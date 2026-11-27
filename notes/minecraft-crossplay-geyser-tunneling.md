@@ -87,6 +87,7 @@ To permit open public visits while protecting the world from griefing without he
 * **Redstone & Entity Desync:** Geyser translates packets on the fly; complex redstone machinery operating at 20 ticks/sec or custom Java particle effects can occasionally render with visual jitter on Bedrock clients.
 
 ## Related Field Notes
+* [OpenMPTCProuter Cellular Bonding: Raspberry Pi 5 & Hyper-V Server](openmptcprouter-cellular-bonding-pi5-hyperv.md) — Multi-WAN cellular bonding, Hyper-V bridging, and UDP proxy pitfalls.
 * [Headless 24/7 Unattended Disk Unlock (LUKS2 + TPM 2.0)](headless-unattended-disk-unlock-tpm2.md) — Unattended host reboot and automated container recovery.
 * [Lightning Network Peer Discovery & Gossip Storm Prevention](lightning-network-peer-gossip-management.md) — Rate-limiting P2P handshakes and socket churn.
 

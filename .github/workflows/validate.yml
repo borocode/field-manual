@@ -1,0 +1,25 @@
+name: Validate Field Manual
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate note structure, links, indexes, and llms.txt
+        run: python scripts/validate_manual.py --check-llms
+
+      - name: Check working tree for sensitive patterns
+        run: python scripts/check_sensitive_patterns.py --working-tree-only

@@ -263,7 +263,7 @@
       search: {
         maxAge: 86400000,
         paths: 'auto',
-        placeholder: 'Search field notes...',
+        placeholder: 'Search field notes... (/)',
         noData: 'No matching records.',
         depth: 4
       },
@@ -298,5 +298,22 @@
   <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js" integrity="sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/docsify-mermaid@2.0.1/dist/docsify-mermaid.js" integrity="sha384-U2Wy2Wa3grc0soLXlky3iZWvD6N5p3o+Udi8RpPWlbscpUEfi7RuQHzMmSstkHou" crossorigin="anonymous"></script>
   <script>mermaid.initialize({ startOnLoad: true, theme: 'dark' });</script>
+  <script>
+    // Terminal quick-search keyboard shortcut: '/' to focus, 'Escape' to blur
+    document.addEventListener('keydown', function (e) {
+      var active = document.activeElement;
+      var inInput = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable);
+      if (e.key === '/' && !inInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        var searchInput = document.querySelector('.search input[type="search"]');
+        if (searchInput) {
+          e.preventDefault();
+          searchInput.focus();
+          searchInput.select();
+        }
+      } else if (e.key === 'Escape' && active && active.closest && active.closest('.search')) {
+        active.blur();
+      }
+    });
+  </script>
 </body>
 </html>

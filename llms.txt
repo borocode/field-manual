@@ -16,6 +16,7 @@
 - [NVENC Hardware Encoding Architecture & Session Starvation](notes/nvenc-hardware-encoding-architecture.md)
 - [OBS Open-Mic Acoustic Audio Alignment via FFT Cross-Correlation](notes/obs-acoustic-audio-alignment.md)
 - [OBS Studio: Cutting Inactive Browser and Media Source Overhead via `obs-websocket`](notes/obs-inactive-browser-and-media-sources.md)
+- [OpenMPTCProuter Cellular Bonding: Raspberry Pi 5 & Hyper-V Server](notes/openmptcprouter-cellular-bonding-pi5-hyperv.md)
 - [PowerShell: Why `.ProcessorAffinity` Fails with `"The parameter is incorrect"` on Bit 31 (`0x80000000`)](notes/powershell-processor-affinity-sign-extension.md)
 - [Rabbit R1 Hardware Architecture, Bootloader Unlock & GSI Porting](notes/rabbit-r1-bootloader-unlock-and-gsi.md)
 - [Single-GPU Dynamic VFIO Passthrough: Hardware Topology & Driver Rebinding](notes/single-gpu-vfio-passthrough-architecture.md)
