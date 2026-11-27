@@ -30,9 +30,11 @@ const { groups, notes } = await getManualData();
   <article data-pagefind-body>
     <header class="note-header">
       <div class="note-meta">
-        <span class="meta-chip accent">{note.category}</span>
-        <span class="meta-chip">{note.readingMinutes} min read</span>
-        <span class="meta-chip">{note.wordCount} words</span>
+        <span class="note-meta-cat">{note.category}</span>
+        <span>·</span>
+        <span>{note.readingMinutes} min read</span>
+        <span>·</span>
+        <span>{note.wordCount} words</span>
       </div>
       <h1 class="note-title">{note.title}</h1>
     </header>

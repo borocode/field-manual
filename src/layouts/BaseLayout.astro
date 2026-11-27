@@ -40,7 +40,7 @@ const showToc = headings.length > 0;
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{title}</title>
   <meta name="description" content={description} />
-  <meta name="theme-color" content="#39ff14" />
+  <meta name="theme-color" content="#0a0a0a" />
 
   <link rel="icon" href="/favicon.ico" sizes="32x32" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -65,20 +65,18 @@ const showToc = headings.length > 0;
     <div class="topbar-left">
       <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Toggle navigation">☰</button>
       <a href="/" class="brand-link">
-        <span class="brand-dot" aria-hidden="true"></span>
-        <span>FIELD MANUAL</span>
-        <span class="brand-tag">v2.0</span>
+        <span>Field Manual</span>
       </a>
     </div>
 
     <div class="topbar-right">
       <button type="button" class="cmdk-trigger" id="cmdk-open" aria-label="Open search palette">
-        <span>Search notes...</span>
-        <span class="kbd-pill">/ · ⌘K</span>
+        <span>Search...</span>
+        <span class="kbd-pill">/</span>
       </button>
-      <a href="/llms.txt" class="nav-pill hide-sm">llms.txt</a>
-      <a href="/SKILL.md" class="nav-pill hide-sm">SKILL.md</a>
-      <a href="https://github.com/borocode/field-manual" target="_blank" rel="noopener noreferrer" class="nav-pill">GitHub ↗</a>
+      <a href="/llms.txt" class="nav-link hide-sm">llms.txt</a>
+      <a href="/SKILL.md" class="nav-link hide-sm">SKILL.md</a>
+      <a href="https://github.com/borocode/field-manual" target="_blank" rel="noopener noreferrer" class="nav-link">GitHub</a>
     </div>
   </header>
 
@@ -210,18 +208,18 @@ const showToc = headings.length > 0;
                 messageFontSize: 13
               },
               themeVariables: {
-                primaryColor: '#10181f',
-                primaryBorderColor: '#39ff14',
-                lineColor: '#4ade80',
-                primaryTextColor: '#f4f7fa',
-                actorBkg: '#0d1318',
-                actorBorder: '#39ff14',
-                actorTextColor: '#f4f7fa',
-                signalColor: '#4ade80',
-                signalTextColor: '#d5dde5',
-                noteBkgColor: '#10161c',
-                noteBorderColor: '#38e8ff',
-                noteTextColor: '#d5dde5'
+                primaryColor: '#161618',
+                primaryBorderColor: '#3f3f46',
+                lineColor: '#60a5fa',
+                primaryTextColor: '#fafafa',
+                actorBkg: '#141416',
+                actorBorder: '#60a5fa',
+                actorTextColor: '#fafafa',
+                signalColor: '#a1a1aa',
+                signalTextColor: '#e4e4e7',
+                noteBkgColor: '#161618',
+                noteBorderColor: '#3f3f46',
+                noteTextColor: '#d4d4d8'
               }
             });
           }

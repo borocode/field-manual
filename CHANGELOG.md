@@ -9,7 +9,7 @@
   - Added `scripts/sync_public.mjs` to copy `CNAME`, `.nojekyll`, favicons, `og-card.png`, `SKILL.md`, `llms.txt`, and `llms-full.txt` into `public/` at build time without duplicating tracked files.
   - Added `.github/workflows/deploy.yml` to build and deploy `dist/` to GitHub Pages.
 - **Motion Graphics & Modern Reader UX (`src/styles/global.css`, `src/layouts/BaseLayout.astro`, `src/components/`):**
-  - Added native Astro `<ClientRouter />` View Transitions, `motion` (vanilla `animate` / `inView` / `scroll` / `stagger`) for staggered card reveals, scroll-linked reading telemetry bar, and diagram entrance animations (with `prefers-reduced-motion` support), plus a 3-column layout with sticky scroll-spy TOC.
+  - Added native Astro `<ClientRouter />` View Transitions, `motion` scroll-linked reading progress bar (with `prefers-reduced-motion` support), and a clean editorial 3-column layout with sticky scroll-spy TOC, quiet slate-blue accent (`#60a5fa`), sans-serif prose + monospace code/labels, an annotated PowerShell empirical excerpt on the overview, hand-written one-line empirical summaries across all 17 notes, and a scannable note index list.
   - Added **Pagefind** (`postbuild: pagefind --site dist`) full-text search integrated into the `⌘K` / `/` Command Palette with highlighted excerpts and instant fallback index.
   - Added SRI-pinned Mermaid `10.9.1` dark-themed sequence diagram rendering across View Transitions.
   - Added animated SVG telemetry schematics (`HeroTelemetry.astro` on overview, `NoteDiagram.astro` for `openmptcprouter-cellular-bonding-pi5-hyperv` and `nvenc-hardware-encoding-architecture`), honoring `prefers-reduced-motion`.

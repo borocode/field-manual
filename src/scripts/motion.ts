@@ -1,76 +1,38 @@
-import { animate, inView, scroll, stagger } from 'motion';
+import { animate, scroll } from 'motion';
 
-let cleanups: Array<() => void> = [];
+let stopScroll: (() => void) | null = null;
 
-function resetAnimations() {
-  for (const stop of cleanups) {
+function resetMotion() {
+  if (stopScroll) {
     try {
-      stop();
+      stopScroll();
     } catch {
       // ignore cleanup errors on detached nodes
     }
+    stopScroll = null;
   }
-  cleanups = [];
 }
 
 function setupMotion() {
-  resetAnimations();
+  resetMotion();
 
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const progressBar = document.getElementById('reading-progress');
+  if (!progressBar) return;
 
-  if (reduced) {
-    if (progressBar) progressBar.style.transform = 'scaleX(0)';
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    progressBar.style.transform = 'scaleX(0)';
     return;
   }
 
-  // Scroll-linked reading progress bar
-  if (progressBar) {
-    const stopScroll = scroll(
-      animate(progressBar, { scaleX: [0, 1] }, { ease: 'linear' })
-    );
-    if (typeof stopScroll === 'function') cleanups.push(stopScroll);
-  }
-
-  // Staggered overview card reveals
-  const grids = document.querySelectorAll<HTMLElement>('.card-grid');
-  if (grids.length > 0) {
-    const stopGrids = inView(
-      '.card-grid',
-      (target) => {
-        const cards = target.querySelectorAll<HTMLElement>('.note-card');
-        if (cards.length > 0) {
-          animate(
-            cards,
-            { opacity: [0, 1], y: [14, 0] },
-            { duration: 0.4, delay: stagger(0.05), ease: [0.22, 1, 0.36, 1] }
-          );
-        }
-      },
-      { amount: 0.08 }
-    );
-    if (typeof stopGrids === 'function') cleanups.push(stopGrids);
-  }
-
-  // Scroll-triggered telemetry / Mermaid diagram reveals
-  const diagrams = document.querySelectorAll<HTMLElement>('.diagram-box, .mermaid-frame');
-  if (diagrams.length > 0) {
-    const stopDiagrams = inView(
-      '.diagram-box, .mermaid-frame',
-      (target) => {
-        animate(
-          target,
-          { opacity: [0, 1], y: [12, 0], scale: [0.985, 1] },
-          { duration: 0.45, ease: [0.22, 1, 0.36, 1] }
-        );
-      },
-      { amount: 0.1 }
-    );
-    if (typeof stopDiagrams === 'function') cleanups.push(stopDiagrams);
+  const stop = scroll(
+    animate(progressBar, { scaleX: [0, 1] }, { ease: 'linear' })
+  );
+  if (typeof stop === 'function') {
+    stopScroll = stop;
   }
 }
 
-document.addEventListener('astro:before-preparation', resetAnimations);
+document.addEventListener('astro:before-preparation', resetMotion);
 document.addEventListener('astro:page-load', setupMotion);
 if (document.readyState !== 'loading') {
   setupMotion();

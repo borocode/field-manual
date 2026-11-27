@@ -35,6 +35,43 @@ const ROOT = process.cwd();
 const NOTES_DIR = path.join(ROOT, 'notes');
 const SIDEBAR_PATH = path.join(ROOT, '_sidebar.md');
 
+const NOTE_SUMMARIES: Record<string, string> = {
+  'android-termux-arm64-toolchain-and-wakelocks':
+    'Fixed native ARM64 builds on non-rooted Android using termux-wake-lock and big.LITTLE core budgeting.',
+  'a1236-ipod-nano-3g-reverse-engineering':
+    'Confirmed S5L8702 silicon via BootROM readback, bypassed DFU limits with wInd3x, and mapped NAND registers.',
+  'rabbit-r1-bootloader-unlock-and-gsi':
+    'Unlocked the MT6765 bootloader via BROM exploit, disabled AVB 2.0, and flashed an ARM64 A/B GSI.',
+  'defunct-protocols-and-homebrew-provenance':
+    'Documented Horizon 21+ LNY2 ABI breaks, Ultrahand Overlay migration, Stremio tracker DNS exhaustion, and 2026 bridge halts.',
+  'nvenc-hardware-encoding-architecture':
+    'Traced NV_ENC_ERR_OUT_OF_MEMORY after 90+ hours to zombie reconnect handles exhausting the 8-session driver cap.',
+  'obs-acoustic-audio-alignment':
+    'Aligned open-mic and desktop audio to +8 ms via FFT chirp cross-correlation and FFmpeg PTS reconstruction.',
+  'obs-inactive-browser-and-media-sources':
+    'Cut OBS idle memory by over 2 GB by toggling shutdown and close_when_inactive over obs-websocket v5.',
+  'webgl-hyperate-adrenaline-overlay':
+    'Recovered silent WebSocket telemetry freezes using a 90-second watchdog and fixed OBS scene group alpha drift.',
+  'single-gpu-vfio-passthrough-architecture':
+    'Automated single-GPU VFIO teardown/rebind on Ryzen 5950X with CCX cache isolation and raw NVMe boot.',
+  'headless-unattended-disk-unlock-tpm2':
+    'Configured LUKS2 + TPM 2.0 unlock with Limine UKIs bound to PCR 7, avoiding PCR 4/9 kernel-update lockouts.',
+  'openmptcprouter-cellular-bonding-pi5-hyperv':
+    'Fixed Pi 5 1.6 A USB brownouts with a powered hub and moved OMR Server off WSL2 onto a Secure-Boot-off Hyper-V VM.',
+  'minecraft-crossplay-geyser-tunneling':
+    'Bridged Java TCP and Bedrock UDP with PaperMC, Geyser, Floodgate, bore tunnels, and DNS SRV records.',
+  'lightning-network-peer-gossip-management':
+    'Stopped BoltDB memory churn and Raspberry Pi OOM crashes using 2.5s staggered peer connection pacing.',
+  'powershell-processor-affinity-sign-extension':
+    'Resolved ERROR_INVALID_PARAMETER on bit 31 affinity masks by appending L so PowerShell parses 0xC0000000 as Int64.',
+  'agent-monetization-whop-mcp-vs-l402-tollbooths':
+    'Compared L402 ($0 across 600+ challenges) against Tempo/Paybox, x402, Whop MCP, Stripe ACP, and Google AP2.',
+  'multi-agent-relay-architecture':
+    'Paired cloud/second-opinion architects with local compiler verification and human clipboard relays to stop hallucinated PRs.',
+  'agent-handoff-and-artifact-gating':
+    'Prevented multi-agent build thrashing across Grok, Codex, Antigravity, and Cursor via SHA-256 manifests and 2 MiB log caps.',
+};
+
 const SUPPORTED_LANGS = [
   'bash',
   'sh',
@@ -274,7 +311,7 @@ export async function getManualData(): Promise<{ groups: SidebarGroup[]; notes: 
         const plainText = stripMarkdown(bodyMd);
         const wordCount = plainText ? plainText.split(/\s+/).length : 0;
         const readingMinutes = Math.max(1, Math.ceil(wordCount / 210));
-        const summary = extractSummary(bodyMd);
+        const summary = NOTE_SUMMARIES[item.slug] ?? extractSummary(bodyMd);
         const { html, headings } = await renderMarkdown(bodyMd, highlighter);
 
         notes.push({

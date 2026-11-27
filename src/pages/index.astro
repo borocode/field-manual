@@ -1,6 +1,5 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import HeroTelemetry from '../components/HeroTelemetry.astro';
 import { getManualData } from '../lib/notes';
 
 const { groups, notes } = await getManualData();
@@ -8,56 +7,66 @@ const notesBySlug = new Map(notes.map((n) => [n.slug, n]));
 ---
 
 <BaseLayout
-  title="Field Manual — Empirical Engineering & Systems Notes"
-  description="Curated empirical field notes covering hardware reverse-engineering, GPU broadcast pipelines, Linux/Windows virtualization, networking, and autonomous agent workflows."
+  title="Field Manual — Engineering & Systems Notes"
+  description="Empirical debugging notes and reproducible fixes across hardware reverse-engineering, GPU broadcast pipelines, Linux/Windows systems, and multi-agent workflows."
   activeSlug=""
   groups={groups}
   notes={notes}
 >
-  <section class="hero-grid">
-    <div>
-      <span class="hero-eyebrow">EMPIRICAL NOTES // WHAT FAILED, WHAT WAS MEASURED, WHAT HELPED</span>
-      <h1 class="hero-title">Field Manual</h1>
-      <p class="hero-sub">
-        Technical postmortems and reproducible fixes from real debugging sessions—written for both engineers and coding agents.
+  <div class="overview-wrap">
+    <header class="overview-header">
+      <h1 class="overview-title">Field Manual</h1>
+      <p class="overview-sub">
+        Debugging notes from real hardware, broadcast, virtualization, and multi-agent builds. Every note records what failed, what was measured, what fixed it, and where the limits are.
       </p>
-      <div class="hero-actions">
-        <button type="button" class="btn-primary" onclick="document.getElementById('cmdk-open')?.click()">
-          Quick Search (⌘K)
-        </button>
-        <a href="/SKILL.md" class="btn-ghost">SKILL.md</a>
-        <a href="/llms.txt" class="btn-ghost">llms.txt</a>
-        <a href="/llms-full.txt" class="btn-ghost">llms-full.txt</a>
+      <div class="overview-links">
+        <button type="button" onclick="document.getElementById('cmdk-open')?.click()">Search (⌘K)</button>
+        <a href="/SKILL.md">SKILL.md</a>
+        <a href="/llms.txt">llms.txt</a>
+        <a href="/llms-full.txt">llms-full.txt</a>
       </div>
-    </div>
+    </header>
 
-    <HeroTelemetry noteCount={notes.length} domainCount={groups.length} />
-  </section>
+    <section class="artifact-box" aria-label="Sample empirical measurement from the manual">
+      <div class="artifact-bar">
+        <span>Excerpt · PowerShell 64-bit affinity sign-extension bug</span>
+        <a href="/notes/powershell-processor-affinity-sign-extension/">Read note →</a>
+      </div>
+      <p class="artifact-caption">
+        Pinning a Windows process to logical processors 30–31 threw <code>ERROR_INVALID_PARAMETER</code> because PowerShell parses unsuffixed hex with bit 31 set as negative <code>Int32</code> and sign-extends it across bits 32–63.
+      </p>
+      <pre class="artifact-pre"><code><span class="artifact-dim">PS&gt;</span> (0xC0000000).GetType().FullName
+System.Int32  <span class="artifact-dim"># bit 31 set -&gt; parsed as -1073741824</span>
 
-  {groups.map((grp) => (
-    <section class="domain-section" id={grp.categorySlug}>
-      <div class="domain-header">
-        <h2>{grp.category}</h2>
-        <span class="domain-count">{grp.items.length} notes</span>
-      </div>
-      <div class="card-grid">
-        {grp.items.map((item) => {
-          const note = notesBySlug.get(item.slug);
-          if (!note) return null;
-          return (
-            <a href={`/notes/${note.slug}/`} class="note-card">
-              <div>
-                <h3 class="note-card-title">{note.sidebarTitle}</h3>
-                <p class="note-card-summary">{note.summary}</p>
-              </div>
-              <div class="note-card-footer">
-                <span>{note.readingMinutes} min read</span>
-                <span>Read note →</span>
-              </div>
-            </a>
-          );
-        })}
-      </div>
+<span class="artifact-dim">PS&gt;</span> "0x&#123;0:X16&#125;" -f ([IntPtr]0xC0000000).ToInt64()
+0xFFFFFFFFC0000000  <span class="artifact-dim"># sign-extended -&gt; ERROR_INVALID_PARAMETER</span>
+
+<span class="artifact-dim">PS&gt;</span> "0x&#123;0:X16&#125;" -f ([IntPtr]0xC0000000L).ToInt64()
+<span class="artifact-val">0x00000000C0000000</span>  <span class="artifact-dim"># L suffix forces Int64 -&gt; works on 64-bit &amp; WOW64</span></code></pre>
     </section>
-  ))}
+
+    {groups.map((grp) => (
+      <section class="domain-section" id={grp.categorySlug}>
+        <div class="domain-header">
+          <h2>{grp.category}</h2>
+          <span class="domain-count">{grp.items.length}</span>
+        </div>
+        <div class="note-list">
+          {grp.items.map((item) => {
+            const note = notesBySlug.get(item.slug);
+            if (!note) return null;
+            return (
+              <a href={`/notes/${note.slug}/`} class="note-row">
+                <div>
+                  <h3 class="note-row-title">{note.sidebarTitle}</h3>
+                  <p class="note-row-summary">{note.summary}</p>
+                </div>
+                <span class="note-row-meta">{note.readingMinutes} min</span>
+              </a>
+            );
+          })}
+        </div>
+      </section>
+    ))}
+  </div>
 </BaseLayout>
